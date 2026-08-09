@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased font-sans min-h-screen;
+  }
+}
+
+@layer components {
+  /* Glassmorphism panel helper */
+  .glass-card {
+    @apply bg-white/90 backdrop-blur-md border border-slate-100 shadow-sm rounded-xl;
+  }
+  
+  /* Primary gradient button */
+  .btn-gradient {
+    @apply bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-medium px-4 py-2 rounded-lg shadow-sm hover:from-indigo-700 hover:to-violet-700 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .btn-secondary-custom {
+    @apply bg-white text-slate-700 border border-slate-200 font-medium px-4 py-2 rounded-lg hover:bg-slate-50 transition-all duration-200 active:scale-95 disabled:opacity-50;
+  }
+
+  .btn-success-custom {
+    @apply bg-emerald-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-emerald-700 transition-all duration-200 active:scale-95 disabled:opacity-50;
+  }
+
+  .btn-danger-custom {
+    @apply bg-rose-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-rose-700 transition-all duration-200 active:scale-95 disabled:opacity-50;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
