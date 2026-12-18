@@ -4,6 +4,10 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// "Today", "this week" and visit dates are office days, not UTC days. Servers (Vercel) run in UTC,
+// so pin the process time zone before any date math. Node re-reads TZ when it is assigned.
+process.env.TZ = process.env.APP_TIMEZONE || 'Asia/Kolkata';
+
 // Demo accounts shown on the login page. They cannot be deleted, so the public demo keeps working.
 export const DEMO_EMAILS = ['admin@test.com', 'receptionist@test.com', 'employee@test.com'];
 

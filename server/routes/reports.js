@@ -119,7 +119,7 @@ router.get('/search', auth, roleCheck('Admin', 'Receptionist'), async (req, res)
     let results = await VisitorRequest.find(query)
       .populate('visitor')
       .populate('employeeToVisit')
-      .sort({ createdAt: -1 });
+      .sort({ visitDate: -1, expectedArrivalTime: -1 });
 
     if (visitorName) {
       const term = visitorName.toLowerCase();

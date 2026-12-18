@@ -3,47 +3,23 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-800 antialiased font-sans min-h-screen;
-  }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-slate-50 text-slate-900 antialiased font-sans; }
+  :focus-visible { @apply outline-none ring-2 ring-blue-500 ring-offset-2; }
 }
 
 @layer components {
-  /* Glassmorphism panel helper */
-  .glass-card {
-    @apply bg-white/90 backdrop-blur-md border border-slate-100 shadow-sm rounded-xl;
-  }
-  
-  /* Primary gradient button */
-  .btn-gradient {
-    @apply bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-medium px-4 py-2 rounded-lg shadow-sm hover:from-indigo-700 hover:to-violet-700 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
-  }
-
-  .btn-secondary-custom {
-    @apply bg-white text-slate-700 border border-slate-200 font-medium px-4 py-2 rounded-lg hover:bg-slate-50 transition-all duration-200 active:scale-95 disabled:opacity-50;
-  }
-
-  .btn-success-custom {
-    @apply bg-emerald-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-emerald-700 transition-all duration-200 active:scale-95 disabled:opacity-50;
-  }
-
-  .btn-danger-custom {
-    @apply bg-rose-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-rose-700 transition-all duration-200 active:scale-95 disabled:opacity-50;
-  }
-}
-
-/* Custom Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-10 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-sm { @apply h-8 px-3 text-xs; }
+  .btn-primary { @apply btn bg-blue-600 text-white shadow-sm hover:bg-blue-700; }
+  .btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+  .btn-success { @apply btn bg-emerald-600 text-white hover:bg-emerald-700; }
+  .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+  .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
+  .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+  .input { @apply block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/10; }
+  textarea.input { @apply h-auto py-2; }
+  .th { @apply whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .td { @apply px-4 py-3 align-middle text-sm text-slate-700; }
 }

@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
-// Import refactored Tailwind components
+import Layout from './components/Layout.jsx';
 import Login from './components/Auth/Login.jsx';
 import PrivateRoute from './components/Auth/PrivateRoute.jsx';
-import Navbar from './components/Navbar.jsx';
 import AdminDash from './components/Dashboard/AdminDash.jsx';
+import AdminTeam from './components/Admin/AdminTeam.jsx';
+import AdminActivity from './components/Admin/AdminActivity.jsx';
 import ReceptionistDash from './components/Dashboard/ReceptionistDash.jsx';
 import EmployeeDash from './components/Dashboard/EmployeeDash.jsx';
 import RegisterVisitor from './components/Visitor/RegisterVisitor.jsx';
@@ -16,117 +17,49 @@ import PendingRequests from './components/Requests/PendingRequests.jsx';
 import VisitorReports from './components/Reports/VisitorReports.jsx';
 import VisitorSearch from './components/Search/VisitorSearch.jsx';
 
-function App() {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+const HOME = { Admin: '/admin/dashboard', Receptionist: '/receptionist/dashboard', Employee: '/employee/dashboard' };
 
-  useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (err) {
-        localStorage.removeItem('user');
-        localStorage.removeItem('token');
-      }
-    }
-    setLoading(false);
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white font-medium text-lg">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-          <span>Loading VPMS Workspace...</span>
-        </div>
-      </div>
-    );
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user')) || null;
+  } catch {
+    localStorage.removeItem('user');
+    localStorage.removeItem('token');
+    return null;
   }
+}
+
+export default function App() {
+  const [user, setUser] = useState(readStoredUser);
+
+  const page = (roles, element) => (
+    <PrivateRoute user={user} allowedRoles={roles} element={<Layout user={user} setUser={setUser}>{element}</Layout>} />
+  );
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-        {user && <Navbar user={user} setUser={setUser} />}
-        
-        <main className="flex-1">
-          <Routes>
-            {/* Login Route */}
-            <Route path="/login" element={!user ? <Login setUser={setUser} /> : <Navigate to="/" replace />} />
+      <Routes>
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login setUser={setUser} />} />
 
-            {/* Admin Routes */}
-            <Route
-              path="/admin/dashboard"
-              element={<PrivateRoute user={user} allowedRoles={['Admin']} element={<AdminDash />} />}
-            />
+        <Route path="/admin/dashboard" element={page(['Admin'], <AdminDash />)} />
+        <Route path="/admin/team" element={page(['Admin'], <AdminTeam />)} />
+        <Route path="/admin/activity" element={page(['Admin'], <AdminActivity />)} />
 
-            {/* Receptionist Routes */}
-            <Route
-              path="/receptionist/dashboard"
-              element={<PrivateRoute user={user} allowedRoles={['Receptionist']} element={<ReceptionistDash />} />}
-            />
-            <Route
-              path="/receptionist/register-visitor"
-              element={<PrivateRoute user={user} allowedRoles={['Receptionist']} element={<RegisterVisitor />} />}
-            />
-            <Route
-              path="/receptionist/check-in"
-              element={<PrivateRoute user={user} allowedRoles={['Receptionist']} element={<VisitorCheckIn />} />}
-            />
-            <Route
-              path="/receptionist/check-out"
-              element={<PrivateRoute user={user} allowedRoles={['Receptionist']} element={<VisitorCheckOut />} />}
-            />
-            <Route
-              path="/receptionist/visitor-history"
-              element={<PrivateRoute user={user} allowedRoles={['Receptionist']} element={<VisitorHistory />} />}
-            />
+        <Route path="/receptionist/dashboard" element={page(['Receptionist'], <ReceptionistDash />)} />
+        <Route path="/receptionist/register-visitor" element={page(['Receptionist'], <RegisterVisitor />)} />
+        <Route path="/receptionist/check-in" element={page(['Receptionist'], <VisitorCheckIn />)} />
+        <Route path="/receptionist/check-out" element={page(['Receptionist'], <VisitorCheckOut />)} />
+        <Route path="/receptionist/visitor-history" element={page(['Receptionist'], <VisitorHistory />)} />
 
-            {/* Employee Routes */}
-            <Route
-              path="/employee/dashboard"
-              element={<PrivateRoute user={user} allowedRoles={['Employee']} element={<EmployeeDash />} />}
-            />
-            <Route
-              path="/employee/pending-requests"
-              element={<PrivateRoute user={user} allowedRoles={['Employee']} element={<PendingRequests />} />}
-            />
+        <Route path="/employee/dashboard" element={page(['Employee'], <EmployeeDash />)} />
+        <Route path="/employee/pending-requests" element={page(['Employee'], <PendingRequests />)} />
 
-            {/* Shared Routes */}
-            <Route
-              path="/reports"
-              element={<PrivateRoute user={user} allowedRoles={['Admin', 'Receptionist']} element={<VisitorReports />} />}
-            />
-            <Route
-              path="/search"
-              element={<PrivateRoute user={user} allowedRoles={['Admin', 'Receptionist']} element={<VisitorSearch />} />}
-            />
+        <Route path="/reports" element={page(['Admin', 'Receptionist'], <VisitorReports />)} />
+        <Route path="/search" element={page(['Admin', 'Receptionist'], <VisitorSearch />)} />
 
-            {/* Default Route */}
-            <Route
-              path="/"
-              element={
-                user ? (
-                  user.role === 'Admin' ? (
-                    <Navigate to="/admin/dashboard" replace />
-                  ) : user.role === 'Receptionist' ? (
-                    <Navigate to="/receptionist/dashboard" replace />
-                  ) : (
-                    <Navigate to="/employee/dashboard" replace />
-                  )
-                ) : (
-                  <Navigate to="/login" replace />
-                )
-              }
-            />
-
-            {/* Fallback Catch-all Route */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-      </div>
+        <Route path="/" element={<Navigate to={user ? HOME[user.role] || '/login' : '/login'} replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </BrowserRouter>
   );
 }
-
-export default App;

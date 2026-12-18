@@ -1,313 +1,116 @@
-import React, { useState, useEffect } from 'react';
-import { receptionistAPI, adminAPI } from '../../services/api';
-import { UserPlus, AlertCircle, CheckCircle, User, Mail, Phone, Building, Calendar, Clock, FileText } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, UserPlus } from 'lucide-react';
+import { adminAPI, receptionistAPI } from '../../services/api';
+import { Alert, Card, Field, PageHeader, apiError } from '../ui.jsx';
 
-const RegisterVisitor = () => {
-  const [formData, setFormData] = useState({
-    visitorName: '',
-    visitorEmail: '',
-    visitorPhone: '',
-    visitorCompany: '',
-    employeeId: '',
-    visitDate: '',
-    arrivalTime: '',
-    purpose: ''
-  });
+const todayISO = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+// About 15 minutes from now, rounded up to the quarter hour, so the default time is never in the past.
+const nextSlot = () => {
+  const now = new Date();
+  const mins = Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes() + 15) / 15) * 15, 23 * 60 + 45);
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+};
+const blank = () => ({
+  visitorName: '', visitorPhone: '', visitorEmail: '', visitorCompany: '',
+  employeeId: '', visitDate: todayISO(), arrivalTime: nextSlot(), purpose: '',
+});
 
+export default function RegisterVisitor() {
+  const [form, setForm] = useState(blank);
   const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [done, setDone] = useState(null);
 
   useEffect(() => {
-    fetchEmployees();
+    adminAPI.getEmployees().then((r) => setEmployees(r.data)).catch(() => setError('Could not load the list of employees.'));
   }, []);
 
-  const fetchEmployees = async () => {
-    try {
-      const res = await adminAPI.getEmployees();
-      setEmployees(res.data);
-    } catch (err) {
-      setError('Failed to load employees list');
-    }
-  };
+  const set = (e) => { setForm((f) => ({ ...f, [e.target.name]: e.target.value })); setError(''); };
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    setError('');
-  };
-
-  const validateForm = () => {
-    if (!formData.visitorName || !formData.visitorEmail || !formData.visitorPhone) {
-      setError('Visitor details (Name, Email, Phone) are required');
-      return false;
-    }
-
-    if (!formData.employeeId) {
-      setError('Please select an employee host to visit');
-      return false;
-    }
-
-    if (!formData.visitDate) {
-      setError('Visit date is required');
-      return false;
-    }
-
-    // Rule 3: Visit date cannot be earlier than current date
-    const visitDate = new Date(formData.visitDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    if (visitDate < today) {
-      setError('Rule 3 Violation: Visit date cannot be in the past');
-      return false;
-    }
-
-    // Rule 4: For today's registrations, expected arrival time cannot be earlier than current time
-    if (visitDate.toDateString() === today.toDateString() && formData.arrivalTime) {
-      const now = new Date();
-      const [hours, minutes] = formData.arrivalTime.split(':').map(Number);
-      const arrivalMinutes = hours * 60 + minutes;
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-      if (arrivalMinutes < currentMinutes) {
-        setError("Rule 4 Violation: Expected arrival time cannot be in the past for today's visits");
-        return false;
-      }
-    }
-
-    if (!formData.purpose) {
-      setError('Purpose of visit is required');
-      return false;
-    }
-
-    return true;
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
-
-    if (!validateForm()) return;
-
-    setLoading(true);
+    if (form.visitDate === todayISO() && form.arrivalTime) {
+      const [h, m] = form.arrivalTime.split(':').map(Number);
+      const now = new Date();
+      if (h * 60 + m < now.getHours() * 60 + now.getMinutes()) {
+        setError('That arrival time has already passed today. Please pick a later time.');
+        return;
+      }
+    }
+    setSaving(true);
     try {
-      const res = await receptionistAPI.registerVisitor({
-        visitorName: formData.visitorName,
-        visitorEmail: formData.visitorEmail,
-        visitorPhone: formData.visitorPhone,
-        visitorCompany: formData.visitorCompany,
-        employeeId: formData.employeeId,
-        visitDate: formData.visitDate,
-        arrivalTime: formData.arrivalTime,
-        purpose: formData.purpose
-      });
-
-      setSuccess(res.data.message || 'Visitor registered successfully! Host employee notified.');
-      setFormData({
-        visitorName: '',
-        visitorEmail: '',
-        visitorPhone: '',
-        visitorCompany: '',
-        employeeId: '',
-        visitDate: '',
-        arrivalTime: '',
-        purpose: ''
-      });
-
-      setTimeout(() => setSuccess(''), 5000);
+      await receptionistAPI.registerVisitor(form);
+      const host = employees.find((x) => x._id === form.employeeId);
+      setDone({ name: form.visitorName, host: host?.name });
+      setForm(blank());
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
+      setError(apiError(err, 'Could not register the visitor. Please try again.'));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      
-      {/* Header */}
-      <div className="flex items-center space-x-3">
-        <div className="p-3 bg-indigo-100 text-indigo-600 rounded-2xl">
-          <UserPlus className="w-6 h-6" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Register Visitor Pass</h1>
-          <p className="text-xs text-slate-500">Generate new visitor entry request for employee review</p>
+  if (done) {
+    return (
+      <div className="mx-auto max-w-lg">
+        <div className="card p-8 text-center">
+          <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-7 w-7" />
+          </span>
+          <h1 className="text-xl font-bold text-slate-900">{done.name} is registered</h1>
+          <p className="mt-2 text-sm text-slate-500">
+            {done.host ? `${done.host} has been asked to approve the visit.` : 'The host has been asked to approve the visit.'} Once approved, you can check them in from the Today screen.
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+            <button className="btn-primary" onClick={() => setDone(null)}><UserPlus className="h-4 w-4" />Register another</button>
+            <Link to="/receptionist/dashboard" className="btn-secondary">Back to Today</Link>
+          </div>
         </div>
       </div>
+    );
+  }
 
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center space-x-2">
-          <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
-          <span>{error}</span>
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Register a visitor" subtitle="The host employee will be asked to approve the visit." />
+      <Alert onClose={() => setError('')}>{error}</Alert>
+      <form onSubmit={submit} className="space-y-6">
+        <Card title="Visitor">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Full name"><input className="input" name="visitorName" required value={form.visitorName} onChange={set} placeholder="e.g. Suresh Babu" autoFocus /></Field>
+            <Field label="Mobile number"><input className="input" name="visitorPhone" required inputMode="tel" pattern="[0-9+\- ]{8,15}" title="8 to 15 digits" value={form.visitorPhone} onChange={set} placeholder="98765 43210" /></Field>
+            <Field label="Email"><input className="input" name="visitorEmail" type="email" required value={form.visitorEmail} onChange={set} placeholder="name@company.com" /></Field>
+            <Field label="Company" hint="Optional"><input className="input" name="visitorCompany" value={form.visitorCompany} onChange={set} placeholder="e.g. ABC Software" /></Field>
+          </div>
+        </Card>
+
+        <Card title="Visit">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Meeting with" className="sm:col-span-2">
+              <select className="input" name="employeeId" required value={form.employeeId} onChange={set}>
+                <option value="">Choose an employee…</option>
+                {employees.map((x) => <option key={x._id} value={x._id}>{x.name}, {x.department}</option>)}
+              </select>
+            </Field>
+            <Field label="Date"><input className="input" type="date" name="visitDate" required min={todayISO()} value={form.visitDate} onChange={set} /></Field>
+            <Field label="Expected arrival"><input className="input" type="time" name="arrivalTime" required value={form.arrivalTime} onChange={set} /></Field>
+            <Field label="Purpose of visit" className="sm:col-span-2">
+              <input className="input" name="purpose" required maxLength={120} value={form.purpose} onChange={set} placeholder="e.g. Project meeting, interview, delivery" />
+            </Field>
+          </div>
+        </Card>
+
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Link to="/receptionist/dashboard" className="btn-secondary">Cancel</Link>
+          <button type="submit" className="btn-primary" disabled={saving}><UserPlus className="h-4 w-4" />{saving ? 'Registering…' : 'Register visitor'}</button>
         </div>
-      )}
-
-      {success && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex items-center space-x-2">
-          <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />
-          <span>{success}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-2xl border border-slate-200/80 shadow-sm space-y-6">
-        
-        {/* Section 1 */}
-        <div className="space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider text-indigo-600">1. Visitor Details</h2>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Visitor Name *</label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  name="visitorName"
-                  value={formData.visitorName}
-                  onChange={handleChange}
-                  placeholder="Full name"
-                  required
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Email Address *</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  name="visitorEmail"
-                  value={formData.visitorEmail}
-                  onChange={handleChange}
-                  placeholder="visitor@domain.com"
-                  required
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="tel"
-                  name="visitorPhone"
-                  value={formData.visitorPhone}
-                  onChange={handleChange}
-                  placeholder="Mobile number"
-                  required
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Company / Organization</label>
-              <div className="relative">
-                <Building className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  name="visitorCompany"
-                  value={formData.visitorCompany}
-                  onChange={handleChange}
-                  placeholder="Company name (optional)"
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2 */}
-        <div className="space-y-4 pt-4 border-t border-slate-100">
-          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider text-indigo-600">2. Visit Schedule & Host Selection</h2>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Employee Host to Visit *</label>
-            <select
-              name="employeeId"
-              value={formData.employeeId}
-              onChange={handleChange}
-              required
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-white"
-            >
-              <option value="">-- Select Host Employee --</option>
-              {employees.map(emp => (
-                <option key={emp._id} value={emp._id}>
-                  {emp.name} ({emp.department} - {emp.designation})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Visit Date *</label>
-              <div className="relative">
-                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="date"
-                  name="visitDate"
-                  value={formData.visitDate}
-                  onChange={handleChange}
-                  required
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Expected Arrival Time *</label>
-              <div className="relative">
-                <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="time"
-                  name="arrivalTime"
-                  value={formData.arrivalTime}
-                  onChange={handleChange}
-                  required
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Purpose of Visit *</label>
-            <div className="relative">
-              <FileText className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <textarea
-                name="purpose"
-                value={formData.purpose}
-                onChange={handleChange}
-                placeholder="Reason for meeting / visit..."
-                rows="3"
-                required
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-              ></textarea>
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-gradient w-full py-3 flex items-center justify-center space-x-2 text-base font-semibold"
-        >
-          <span>{loading ? 'Submitting Registration...' : 'Submit Visitor Pass Request'}</span>
-        </button>
       </form>
     </div>
   );
-};
-
-export default RegisterVisitor;
+}

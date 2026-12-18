@@ -55,11 +55,11 @@ router.post('/register-visitor', auth, roleCheck('Receptionist'), async (req, re
     }
 
     if (!rules.validateVisitDate(visitDate)) {
-      return res.status(400).json({ message: 'Rule 3 Violation: Visit date cannot be in the past' });
+      return res.status(400).json({ message: 'The visit date is in the past. Please pick today or a later date.' });
     }
 
     if (!rules.validateArrivalTime(visitDate, arrivalTime)) {
-      return res.status(400).json({ message: "Rule 4 Violation: Expected arrival time cannot be in the past for today's visits" });
+      return res.status(400).json({ message: 'That arrival time has already passed today. Please pick a later time.' });
     }
 
     let visitor = await Visitor.findOne({ email: visitorEmail, phone: visitorPhone });
@@ -75,17 +75,17 @@ router.post('/register-visitor', auth, roleCheck('Receptionist'), async (req, re
 
     const canHaveActiveVisit = await rules.checkActiveVisit(visitor._id, visitDate);
     if (!canHaveActiveVisit) {
-      return res.status(400).json({ message: 'Rule 1 Violation: Visitor already has an active or approved visit on this date' });
+      return res.status(400).json({ message: 'This visitor already has a visit booked for that day.' });
     }
 
     const isNotDuplicate = await rules.checkDuplicateRegistration(visitor._id, visitDate);
     if (!isNotDuplicate) {
-      return res.status(400).json({ message: 'Rule 2 Violation: Duplicate registration for this visitor on the same date' });
+      return res.status(400).json({ message: 'This visitor is already registered for that day.' });
     }
 
     const canAddRequest = await rules.checkPendingLimit(employeeId);
     if (!canAddRequest) {
-      return res.status(400).json({ message: 'Rule 5 Violation: Target employee has reached maximum pending requests limit (3)' });
+      return res.status(400).json({ message: 'This employee already has 3 visits waiting for approval. Ask them to respond first, or choose another host.' });
     }
 
     const visitorRequest = new VisitorRequest({
@@ -127,17 +127,17 @@ router.post('/check-in', auth, roleCheck('Receptionist'), async (req, res) => {
 
     const canCheckIn = await rules.validateCheckIn(visitorRequestId);
     if (!canCheckIn) {
-      return res.status(400).json({ message: 'Rule 6 Violation: Visitor request must be Approved before check-in' });
+      return res.status(400).json({ message: 'The host has not approved this visit yet.' });
     }
 
     const canCheckInDouble = await rules.validateCheckInDouble(visitorRequest.visitor._id, visitorRequest.visitDate);
     if (!canCheckInDouble) {
-      return res.status(400).json({ message: 'Rule 7 Violation: Visitor is already checked in and must check out first' });
+      return res.status(400).json({ message: 'This visitor is already inside. Check them out first.' });
     }
 
     const notRejected = await rules.validateRejectedCheckIn(visitorRequestId);
     if (!notRejected) {
-      return res.status(400).json({ message: 'Rule 9 Violation: Rejected visitor requests cannot be checked in' });
+      return res.status(400).json({ message: 'This visit was declined by the host, so it cannot be checked in.' });
     }
 
     const checkInDate = new Date();
@@ -178,7 +178,7 @@ router.post('/check-out', auth, roleCheck('Receptionist'), async (req, res) => {
 
     const isValidCheckOut = rules.validateCheckOutTime(visitorRequest.checkInTime, checkOutTime);
     if (!isValidCheckOut) {
-      return res.status(400).json({ message: 'Rule 8 Violation: Check-out time must be later than check-in time' });
+      return res.status(400).json({ message: 'Check-out must be after check-in.' });
     }
 
     visitorRequest.status = 'CheckedOut';
@@ -221,7 +221,7 @@ router.get('/visitor-history', auth, roleCheck('Receptionist'), async (req, res)
     let history = await VisitorRequest.find(query)
       .populate('visitor')
       .populate('employeeToVisit')
-      .sort({ createdAt: -1 });
+      .sort({ visitDate: -1, expectedArrivalTime: -1 });
 
     if (search) {
       const term = search.toLowerCase();
@@ -250,6 +250,7 @@ router.get('/pending-today', auth, roleCheck('Receptionist'), async (req, res) =
       visitDate: { $gte: today, $lt: tomorrow },
       status: { $in: ['Pending', 'Approved', 'CheckedIn'] }
     })
+      .sort({ expectedArrivalTime: 1 })
       .populate('visitor')
       .populate('employeeToVisit');
 

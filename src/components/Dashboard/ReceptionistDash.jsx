@@ -1,212 +1,102 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Clock, DoorOpen, LogIn, LogOut, UserCheck, UserPlus, Users } from 'lucide-react';
 import { receptionistAPI } from '../../services/api';
-import { Users, UserCheck, Clock, UserPlus, CheckCircle, LogOut, FileText, Search, History, AlertCircle } from 'lucide-react';
+import {
+  Alert, Card, EmptyState, PageHeader, Spinner, StatCard, StatusBadge, VisitorCell, apiError, fmtClock,
+} from '../ui.jsx';
 
-const ReceptionistDash = () => {
+export default function ReceptionistDash() {
   const [stats, setStats] = useState(null);
-  const [todayVisitors, setTodayVisitors] = useState([]);
+  const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const [statsRes, pendingRes] = await Promise.all([
-        receptionistAPI.getDashboard(),
-        receptionistAPI.getPendingToday()
-      ]);
-      setStats(statsRes.data);
-      setTodayVisitors(pendingRes.data);
+      const [s, v] = await Promise.all([receptionistAPI.getDashboard(), receptionistAPI.getPendingToday()]);
+      setStats(s.data);
+      setVisits(v.data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Error loading receptionist dashboard');
+      setError(apiError(err, 'Could not load today’s visits.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleCheckIn = async (visitorRequestId) => {
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (visit, kind) => {
+    setBusyId(visit._id);
+    setError('');
     try {
-      await receptionistAPI.checkInVisitor(visitorRequestId);
-      setSuccess('Visitor checked in successfully!');
-      fetchDashboardData();
-      setTimeout(() => setSuccess(''), 3000);
+      if (kind === 'in') await receptionistAPI.checkInVisitor(visit._id);
+      else await receptionistAPI.checkOutVisitor(visit._id);
+      setSuccess(`${visit.visitor?.name} ${kind === 'in' ? 'checked in' : 'checked out'}.`);
+      await load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Check-in failed');
+      setError(apiError(err, 'That did not work. Please try again.'));
+    } finally {
+      setBusyId('');
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex items-center space-x-3 text-indigo-600 font-medium">
-          <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-          <span>Loading Front Desk Portal...</span>
-        </div>
-      </div>
-    );
-  }
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Front Desk Reception Portal</h1>
-        <p className="text-sm text-slate-500 mt-1">Register visitors, verify pass approvals, and process entry check-ins</p>
+    <>
+      <PageHeader
+        title="Today at the front desk"
+        subtitle={today}
+        actions={<Link to="/receptionist/register-visitor" className="btn-primary"><UserPlus className="h-4 w-4" />Register visitor</Link>}
+      />
+
+      <Alert type="success" onClose={() => setSuccess('')}>{success}</Alert>
+      <Alert onClose={() => setError('')}>{error}</Alert>
+
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard label="Expected today" value={stats?.todayVisitors} icon={Users} tone="blue" />
+        <StatCard label="Inside now" value={stats?.currentlyInside} icon={DoorOpen} tone="green" />
+        <StatCard label="Ready to check in" value={stats?.approvedPendingCheckIn} icon={UserCheck} tone="violet" />
+        <StatCard label="Waiting for approval" value={stats?.pendingApprovals} icon={Clock} tone="amber" />
       </div>
 
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center space-x-2">
-          <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {success && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex items-center space-x-2">
-          <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />
-          <span>{success}</span>
-        </div>
-      )}
-
-      {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-sm border-l-4 border-l-indigo-600 space-y-2">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Total Visitors Today</span>
-            <Users className="w-4 h-4 text-indigo-500" />
-          </div>
-          <p className="text-3xl font-bold text-slate-900">{stats?.todayVisitors || 0}</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-sm border-l-4 border-l-emerald-500 space-y-2">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Currently Inside</span>
-            <UserCheck className="w-4 h-4 text-emerald-500" />
-          </div>
-          <p className="text-3xl font-bold text-slate-900">{stats?.currentlyInside || 0}</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-sm border-l-4 border-l-sky-500 space-y-2">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Ready for Check-In</span>
-            <CheckCircle className="w-4 h-4 text-sky-500" />
-          </div>
-          <p className="text-3xl font-bold text-slate-900">{stats?.approvedPendingCheckIn || 0}</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-sm border-l-4 border-l-amber-500 space-y-2">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Awaiting Approval</span>
-            <Clock className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-3xl font-bold text-slate-900">{stats?.pendingApprovals || 0}</p>
-        </div>
-      </div>
-
-      {/* Quick Action Navigation Grid */}
-      <div className="bg-white p-6 rounded-xl border border-slate-200/80 shadow-sm space-y-4">
-        <h2 className="text-lg font-bold text-slate-800">Front Desk Actions</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <button onClick={() => navigate('/receptionist/register-visitor')} className="p-4 rounded-xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <UserPlus className="w-5 h-5 text-indigo-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Register Visitor</span>
-          </button>
-          <button onClick={() => navigate('/receptionist/check-in')} className="p-4 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <CheckCircle className="w-5 h-5 text-emerald-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Check-In Desk</span>
-          </button>
-          <button onClick={() => navigate('/receptionist/check-out')} className="p-4 rounded-xl border border-slate-200 hover:border-rose-500 hover:bg-rose-50/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <LogOut className="w-5 h-5 text-rose-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Check-Out Desk</span>
-          </button>
-          <button onClick={() => navigate('/receptionist/visitor-history')} className="p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:bg-violet-50/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <History className="w-5 h-5 text-violet-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Visitor History</span>
-          </button>
-          <button onClick={() => navigate('/reports')} className="p-4 rounded-xl border border-slate-200 hover:border-sky-500 hover:bg-sky-50/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <FileText className="w-5 h-5 text-sky-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Reports Portal</span>
-          </button>
-          <button onClick={() => navigate('/search')} className="p-4 rounded-xl border border-slate-200 hover:border-slate-500 hover:bg-slate-100/50 transition-all text-left flex flex-col justify-between space-y-2 group">
-            <Search className="w-5 h-5 text-slate-600 group-hover:scale-110 transition-transform" />
-            <span className="font-semibold text-xs text-slate-800">Search Records</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Today's Visitors Log */}
-      <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-800">Today's Visitor Pass Requests ({todayVisitors.length})</h2>
-        </div>
-        {todayVisitors.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="font-semibold text-slate-700">No visitor requests registered today</h3>
-            <p className="text-xs text-slate-500 mt-1">Click "Register Visitor" above to create a new pass.</p>
-          </div>
+      <Card title="Today’s visitors" subtitle="Check people in when they arrive and out when they leave." padded={false}>
+        {loading ? <Spinner /> : visits.length === 0 ? (
+          <EmptyState title="No visitors expected right now" action={<Link to="/receptionist/register-visitor" className="btn-secondary"><UserPlus className="h-4 w-4" />Register a visitor</Link>}>
+            Everyone for today has been checked out, or no visits are booked yet.
+          </EmptyState>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-200/80">
-                <tr>
-                  <th className="p-4">Visitor</th>
-                  <th className="p-4">Host Employee</th>
-                  <th className="p-4">Expected Arrival</th>
-                  <th className="p-4">Purpose</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {todayVisitors.map(v => (
-                  <tr key={v._id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="p-4">
-                      <p className="font-semibold text-slate-900">{v.visitor?.name}</p>
-                      <p className="text-xs text-slate-400">{v.visitor?.phone} | {v.visitor?.company || 'Personal'}</p>
-                    </td>
-                    <td className="p-4 font-medium text-slate-800">{v.employeeToVisit?.name || 'N/A'}</td>
-                    <td className="p-4 text-slate-500">{v.expectedArrivalTime}</td>
-                    <td className="p-4 text-slate-600">{v.purpose}</td>
-                    <td className="p-4">
-                      <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        v.status === 'Approved' ? 'bg-emerald-100 text-emerald-700' :
-                        v.status === 'CheckedIn' ? 'bg-sky-100 text-sky-700' :
-                        v.status === 'Pending' ? 'bg-amber-100 text-amber-700' :
-                        'bg-slate-100 text-slate-600'
-                      }`}>
-                        {v.status}
-                      </span>
-                    </td>
-                    <td className="p-4 text-right">
-                      {v.status === 'Approved' ? (
-                        <button onClick={() => handleCheckIn(v._id)} className="btn-success-custom text-xs py-1.5 px-3">
-                          Check-In
-                        </button>
-                      ) : v.status === 'CheckedIn' ? (
-                        <span className="text-xs font-bold text-emerald-600">🟢 Inside Premises</span>
-                      ) : (
-                        <span className="text-xs text-slate-400">Awaiting Host Review</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-slate-100">
+            {visits.map((v) => (
+              <li key={v._id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+                <div className="flex-1"><VisitorCell visitor={v.visitor} /></div>
+                <div className="text-sm text-slate-600 sm:w-48">
+                  <p className="font-medium text-slate-800">{v.employeeToVisit?.name}</p>
+                  <p className="text-xs text-slate-500">{v.employeeToVisit?.department}</p>
+                </div>
+                <div className="text-sm text-slate-600 sm:w-20">{fmtClock(v.expectedArrivalTime)}</div>
+                <div className="sm:w-44"><StatusBadge status={v.status} /></div>
+                <div className="sm:w-32 sm:text-right">
+                  {v.status === 'Approved' && (
+                    <button className="btn-success btn-sm w-full sm:w-auto" disabled={busyId === v._id} onClick={() => act(v, 'in')}>
+                      <LogIn className="h-3.5 w-3.5" />Check in
+                    </button>
+                  )}
+                  {v.status === 'CheckedIn' && (
+                    <button className="btn-secondary btn-sm w-full sm:w-auto" disabled={busyId === v._id} onClick={() => act(v, 'out')}>
+                      <LogOut className="h-3.5 w-3.5" />Check out
+                    </button>
+                  )}
+                  {v.status === 'Pending' && <span className="text-xs text-slate-400">Host must approve</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-
-    </div>
+      </Card>
+    </>
   );
-};
-
-export default ReceptionistDash;
+}
