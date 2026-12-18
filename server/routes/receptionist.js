@@ -17,7 +17,8 @@ router.get('/dashboard', auth, roleCheck('Receptionist'), async (req, res) => {
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     const todayVisitors = await VisitorRequest.countDocuments({
-      visitDate: { $gte: today, $lt: tomorrow }
+      visitDate: { $gte: today, $lt: tomorrow },
+      status: { $nin: ['Rejected', 'Cancelled'] }
     });
 
     const currentlyInside = await VisitorRequest.countDocuments({

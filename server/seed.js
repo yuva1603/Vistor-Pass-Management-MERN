@@ -63,8 +63,8 @@ async function upsertUser(email, fields) {
 async function main() {
   await connectDB();
 
-  const admin = await upsertUser('admin@test.com', { name: 'Admin (Demo)', role: 'Admin' });
-  const reception = await upsertUser('receptionist@test.com', { name: 'Kavitha (Front Desk)', role: 'Receptionist' });
+  const admin = await upsertUser('admin@test.com', { name: 'Ravi Chandran', role: 'Admin' });
+  const reception = await upsertUser('receptionist@test.com', { name: 'Kavitha Ramesh', role: 'Receptionist' });
 
   const empDocs = [];
   for (const e of employees) {

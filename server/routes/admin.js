@@ -17,32 +17,21 @@ router.get('/dashboard', auth, roleCheck('Admin'), async (req, res) => {
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const todayVisitors = await VisitorRequest.find({
-      visitDate: { $gte: today, $lt: tomorrow },
-      status: { $in: ['Approved', 'CheckedIn', 'CheckedOut'] }
-    }).populate('visitor');
-
-    const currentlyInside = await VisitorRequest.find({
-      status: 'CheckedIn'
-    }).populate('visitor');
-
-    const pendingRequests = await VisitorRequest.find({
-      status: 'Pending'
-    });
-
-    const totalEmployees = await Employee.countDocuments();
-
-    const scheduledVisitors = await VisitorRequest.find({
-      visitDate: { $gte: tomorrow },
-      status: { $in: ['Pending', 'Approved'] }
-    }).populate('visitor');
+    // Same definition as the front desk screen: every visit booked for today except declined/cancelled ones.
+    const [todayVisitors, currentlyInside, pendingRequests, totalEmployees, scheduledVisitors] = await Promise.all([
+      VisitorRequest.countDocuments({ visitDate: { $gte: today, $lt: tomorrow }, status: { $nin: ['Rejected', 'Cancelled'] } }),
+      VisitorRequest.countDocuments({ status: 'CheckedIn' }),
+      VisitorRequest.countDocuments({ status: 'Pending' }),
+      Employee.countDocuments(),
+      VisitorRequest.countDocuments({ visitDate: { $gte: tomorrow }, status: { $in: ['Pending', 'Approved'] } }),
+    ]);
 
     res.json({
-      todayVisitors: todayVisitors.length,
-      currentlyInside: currentlyInside.length,
-      pendingRequests: pendingRequests.length,
+      todayVisitors,
+      currentlyInside,
+      pendingRequests,
       totalEmployees,
-      scheduledVisitors: scheduledVisitors.length
+      scheduledVisitors
     });
   } catch (err) {
     res.status(500).json({ message: 'Error fetching dashboard data' });
